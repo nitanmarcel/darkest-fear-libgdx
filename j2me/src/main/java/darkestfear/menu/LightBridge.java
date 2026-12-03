@@ -228,7 +228,7 @@ public final class LightBridge {
         }
         fDirty.setBoolean(level, true);
         forceRebake--;
-        if (level == pausedLevel()) {
+        if (MenuOverlay.showsGame() && level == pausedLevel()) {
             repaintFloor(level);
         }
     }
