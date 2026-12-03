@@ -377,6 +377,7 @@ public class Graphics {
 
     void end() {
         if (target != null) return;
+        SceneCompositor.drawLater();
         Animations.ghosts();
         gameTargetActive = false;
         SceneCompositor.end();
@@ -636,6 +637,8 @@ public class Graphics {
             }
         } else {
             float dx = 0f, dy = 0f;
+            int left = clipX, top = clipY, wide = clipW, tall = clipH;
+            boolean later = false;
             if (flatFrame || clipY >= playAreaH) {
                 SceneCompositor.setBand(SceneCompositor.FX);
             } else if (Animations.place(img, x, y, clipX, clipY, clipW, clipH)) {
@@ -643,15 +646,22 @@ public class Graphics {
                 y = Animations.y;
                 dx = Animations.dx;
                 dy = Animations.dy;
+                left = Animations.clipX;
+                top = Animations.clipY;
+                wide = Animations.clipW;
+                tall = Animations.clipH;
                 int s = RENDER_SCALE;
                 batch.flush();
-                Gdx.gl.glScissor(Math.round((Animations.clipX + dx) * s),
-                        FBO_H - Math.round((Animations.clipY + dy + Animations.clipH) * s), Animations.clipW * s,
-                        Animations.clipH * s);
-                SceneCompositor.routeSprite(img, x, y, Animations.clipX - x, Animations.clipY - y, Animations.clipW,
-                        Animations.clipH);
+                Gdx.gl.glScissor(Math.round((left + dx) * s), FBO_H - Math.round((top + dy + tall) * s), wide * s, tall * s);
+                later = SceneCompositor.routeSprite(img, x, y, left - x, top - y, wide, tall);
             } else {
-                SceneCompositor.routeSprite(img, x, y, clipX - x, clipY - y, clipW, clipH);
+                later = SceneCompositor.routeSprite(img, x, y, clipX - x, clipY - y, clipW, clipH);
+            }
+            if (later) {
+                SceneCompositor.later(img, left + dx, top + dy, wide, tall, left - x, top - y);
+                SceneCompositor.flushCues();
+                batch.setColor(Color.WHITE);
+                return;
             }
             SceneCompositor.useShape(img);
             Texture upscaled = upscaledSheet(img);

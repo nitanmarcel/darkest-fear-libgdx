@@ -81,6 +81,8 @@ final class SceneCompositor {
     private static int playerX = Integer.MIN_VALUE, playerY;
     private static int creatureCol = -1, creatureRow;
     private static final long DOOR_FADE = 150;
+    private static final int FRONT_REACH = 2 * Graphics.TILE + Graphics.TILE / 2;
+    private static final java.util.List<Object[]> later = new java.util.ArrayList<>();
     private static byte[][] doorGrid;
     private static byte[][] doorCodes;
     private static final java.util.List<long[]> doorFades = new java.util.ArrayList<>();
@@ -121,6 +123,7 @@ final class SceneCompositor {
             bands[i].end();
         }
         frame = null;
+        later.clear();
         current = FLOOR;
         active = true;
         bands[FLOOR].begin();
@@ -304,6 +307,11 @@ final class SceneCompositor {
             if (bottom <= 0) {
                 continue;
             }
+            if (inFront(cx, cy) && bottom > y) {
+                later.add(new Object[] {img, (float) x, (float) y, (int) a[2], Math.min(a[3], bottom - y), (int) a[0],
+                        (int) a[1], pack(cx, cy, CLS_PLAYER, FLAT), PERSON_BODY});
+                continue;
+            }
             if (!drawn) {
                 setBand(ACTORS);
                 drawn = true;
@@ -479,21 +487,21 @@ final class SceneCompositor {
         }
     }
 
-    static void routeSprite(Image img, int drawX, int drawY, int srcX, int srcY, int w, int h) {
+    static boolean routeSprite(Image img, int drawX, int drawY, int srcX, int srcY, int w, int h) {
         LightBridge.LightState s = frame;
         int id = s == null ? -1 : LightBridge.spriteAt(img, srcX, srcY, w, h);
         short[] a = id < 0 ? null : LightBridge.spriteAttr(id);
         if (a == null) {
             setBand(ACTORS);
-            return;
+            return false;
         }
         if (isDecal(id)) {
             setBand(DECAL);
-            return;
+            return false;
         }
         if (isHitMark(id)) {
             setBand(FX);
-            return;
+            return false;
         }
         boolean perSprite = Graphics.objectLightShader != null;
         int px = drawX + a[0] + a[4];
@@ -511,17 +519,18 @@ final class SceneCompositor {
                 Graphics.batch.setPackedColor(tileBits(s, row, col));
                 cue(s, id, drawX + a[0], drawY + a[1], row, col);
             }
-            return;
+            return false;
         }
         setBand(ACTORS);
         if (perSprite && inGrid) {
             cue(s, id, drawX + a[0], drawY + a[1], row, col);
         }
+        int cx = drawX + srcX + w / 2, cy = drawY + srcY + h / 2;
+        boolean player = Math.abs(cx - playerX) <= 8 && cy >= playerY - 18 && cy <= playerY + 6;
+        boolean person = inGrid && (personAt(s, row, col) || (col == creatureCol && row == creatureRow));
         if (perSprite) {
             int cls = CLS_ACTOR;
-            int cx = drawX + srcX + w / 2, cy = drawY + srcY + h / 2;
-            boolean player = Math.abs(cx - playerX) <= 8 && cy >= playerY - 18 && cy <= playerY + 6;
-            if (player || (inGrid && (personAt(s, row, col) || (col == creatureCol && row == creatureRow)))) {
+            if (player || person) {
                 cls = CLS_PLAYER;
                 float warned = (1f - dangerProgress) * (1f - DANGER_PULSE * (1f - dangerPulse));
                 float body = !Graphics.cuesEnabled ? 0f
@@ -534,6 +543,60 @@ final class SceneCompositor {
             }
             Graphics.batch.setPackedColor(pack(px, py, cls, FLAT));
         }
+        return inFront(px, py) && (person || monsterAt(px - ox, py - oy));
+    }
+
+    private static boolean inFront(int px, int py) {
+        return playerX != Integer.MIN_VALUE && py > playerY && py - playerY <= FRONT_REACH
+                && Math.abs(px - playerX) <= Graphics.TILE;
+    }
+
+    private static boolean monsterAt(int x, int y) {
+        for (int which = 1; which <= 3; which++) {
+            int[] actor = which == CREATURE ? null : LightBridge.actor(which);
+            if (actor != null && actor[0] == x && actor[1] == y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void later(Image img, float x, float y, int w, int h, int sx, int sy) {
+        later.add(new Object[] {img, x, y, w, h, sx, sy, Graphics.batch.getPackedColor(), dimBody});
+    }
+
+    static void drawLater() {
+        if (later.isEmpty() || !active) {
+            later.clear();
+            return;
+        }
+        setBand(ACTORS);
+        Graphics.batch.flush();
+        int sc = Graphics.RENDER_SCALE;
+        Gdx.gl.glEnable(GL20.GL_SCISSOR_TEST);
+        Gdx.gl.glScissor(0, Graphics.FBO_H - Graphics.playAreaH * sc, Graphics.FBO_W, Graphics.playAreaH * sc);
+        for (Object[] piece : later) {
+            float body = (Float) piece[8];
+            if (Graphics.objectLightShader != null && body != dimBody) {
+                Graphics.batch.flush();
+                Graphics.objectLightShader.setUniformf("u_dangerBody", body);
+                dimBody = body;
+            }
+            Graphics.batch.setPackedColor((Float) piece[7]);
+            drawPiece((Image) piece[0], (Float) piece[1], (Float) piece[2], (Integer) piece[3], (Integer) piece[4],
+                    (Integer) piece[5], (Integer) piece[6]);
+        }
+        Graphics.batch.flush();
+        Graphics.batch.setPackedColor(WHITE);
+        later.clear();
+    }
+
+    private static void drawPiece(Image img, float x, float y, int w, int h, int sx, int sy) {
+        useShape(img);
+        Texture upscaled = Graphics.upscaledSheet(img);
+        int up = upscaled == null ? 1 : SpriteUpscaler.SCALE;
+        Graphics.batch.draw(upscaled == null ? img.texture() : upscaled, x, y, w, h, sx * up, sy * up, w * up, h * up,
+                false, true);
     }
 
     static void drawGhost(Image img, short[] a, float x, float y, int alpha) {
@@ -547,11 +610,7 @@ final class SceneCompositor {
         Gdx.gl.glScissor(0, Graphics.FBO_H - Graphics.playAreaH * sc, Graphics.FBO_W, Graphics.playAreaH * sc);
         Graphics.batch.setPackedColor(faded(Graphics.objectLightShader == null ? WHITE
                 : pack(Math.round(x) + a[4], Math.round(y) + a[5], CLS_ACTOR, FLAT), alpha));
-        useShape(img);
-        Texture upscaled = Graphics.upscaledSheet(img);
-        int up = upscaled == null ? 1 : SpriteUpscaler.SCALE;
-        Graphics.batch.draw(upscaled == null ? img.texture() : upscaled, x, y, a[2], a[3], a[0] * up, a[1] * up,
-                a[2] * up, a[3] * up, false, true);
+        drawPiece(img, x, y, a[2], a[3], a[0], a[1]);
         Graphics.batch.flush();
         Graphics.batch.setPackedColor(WHITE);
     }
