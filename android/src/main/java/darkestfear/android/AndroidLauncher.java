@@ -24,10 +24,12 @@ import javax.microedition.media.Manager;
 
 public class AndroidLauncher extends AndroidApplication implements GameFiles {
 
-    private static final int PICK = 1;
+    private static final int PICK = 1, WRITE = 2;
     private static final String DEXED = "game.dex.jar";
 
     private Chosen chosen;
+    private Written written;
+    private byte[] writing;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -55,9 +57,33 @@ public class AndroidLauncher extends AndroidApplication implements GameFiles {
     }
 
     @Override
+    public void write(String name, byte[] data, Written written) {
+        this.written = written;
+        writing = data;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/octet-stream");
+        intent.putExtra(Intent.EXTRA_TITLE, name);
+        runOnUiThread(() -> startActivityForResult(intent, WRITE));
+    }
+
+    @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != PICK || resultCode != RESULT_OK || data == null || data.getData() == null) {
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        if (requestCode == WRITE) {
+            try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+                out.write(writing);
+                written.written(true);
+            } catch (IOException | RuntimeException e) {
+                Log.e("DarkestFear", "writing the save failed", e);
+                written.written(false);
+            }
+            return;
+        }
+        if (requestCode != PICK) {
             return;
         }
         new Thread(() -> {

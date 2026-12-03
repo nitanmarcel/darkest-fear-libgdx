@@ -17,8 +17,10 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.file.Files;
 
 import javax.microedition.media.Manager;
 
@@ -75,6 +77,27 @@ public class Lwjgl3Launcher implements GameFiles {
             }
             if (path != null) {
                 chosen.file(new File(path));
+            }
+        }).start();
+    }
+
+    @Override
+    public void write(String name, byte[] data, Written written) {
+        new Thread(() -> {
+            String path;
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                PointerBuffer filter = stack.mallocPointer(1);
+                filter.put(stack.UTF8("*" + name.substring(name.lastIndexOf('.')))).flip();
+                path = TinyFileDialogs.tinyfd_saveFileDialog("Save as", name, filter, name);
+            }
+            if (path == null) {
+                return;
+            }
+            try {
+                Files.write(new File(path).toPath(), data);
+                written.written(true);
+            } catch (IOException e) {
+                written.written(false);
             }
         }).start();
     }

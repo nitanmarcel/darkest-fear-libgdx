@@ -34,6 +34,7 @@ public final class GameBridge {
     private static Method mSetSelected;
     private static Field fMenuId;
     private static Field fCanContinue;
+    private static Field fSave;
     private static Field fSoundEnabled;
 
     private static Field fMenuItems;
@@ -96,6 +97,7 @@ public final class GameBridge {
             mSetSelected = find(menuCls, "b", new Class<?>[]{int.class}, void.class, false);
             fMenuId = menuCls.getDeclaredField("f");
             fCanContinue = findField(gcCls, "d", boolean.class);
+            fSave = findField(gcCls, "a", byte[].class);
             fSoundEnabled = findField(soundCls, "a", boolean.class);
 
             fMenuItems = findField(menuCls, "a", Vector.class);
@@ -131,7 +133,7 @@ public final class GameBridge {
                     mSetSound, mSetSelected}) {
                 m.setAccessible(true);
             }
-            for (Field f : new Field[]{fMenuId, fCanContinue, fSoundEnabled, fMenuItems, fMenuTitle,
+            for (Field f : new Field[]{fMenuId, fCanContinue, fSave, fSoundEnabled, fMenuItems, fMenuTitle,
                     fMenuSelected, fMenuSoftLabels, fItemOptions, fItemIndex, fItemEnabled, fItemType, fTextLines,
                     fTextFont, fTextHeight, fMenuScroll, fMenuViewTop, fMenuViewHeight,
                     fMenuTitleTop}) {
@@ -333,6 +335,17 @@ public final class GameBridge {
             mLoadSounds.invoke(fController.get(null));
             mPlaySound.invoke(null, MENU_MUSIC, -1);
         } catch (Throwable t) {
+        }
+    }
+
+    static byte[] save() {
+        if (!available()) {
+            return null;
+        }
+        try {
+            return (byte[]) fSave.get(null);
+        } catch (Throwable t) {
+            return null;
         }
     }
 

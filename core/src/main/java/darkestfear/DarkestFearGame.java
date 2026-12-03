@@ -11,6 +11,7 @@ import com.badlogic.gdx.utils.ScreenUtils;
 
 import darkestfear.debug.Debug;
 import darkestfear.menu.GameJar;
+import darkestfear.menu.SaveFiles;
 import darkestfear.menu.SetupScreen;
 
 import java.io.File;
@@ -123,6 +124,9 @@ public class DarkestFearGame extends ApplicationAdapter {
         GameJar.use(loader, new File(files.dir(), JAR));
         GameJar.packChooser = () -> files.choose("zip",
                 chosen -> Gdx.app.postRunnable(() -> javax.microedition.lcdui.ResourcePack.install(chosen)));
+        SaveFiles.writer = (name, data) -> files.write(name, data, ok -> Gdx.app.postRunnable(() -> SaveFiles.exported(ok)));
+        SaveFiles.chooser = () -> files.choose(SaveFiles.EXTENSION,
+                chosen -> Gdx.app.postRunnable(() -> SaveFiles.imported(chosen)));
         J2meInput input = new J2meInput();
         Gdx.input.setCatchKey(Keys.BACK, true);
         Gdx.input.setInputProcessor(new InputMultiplexer(new GestureDetector(input), input));

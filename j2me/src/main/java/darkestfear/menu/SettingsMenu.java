@@ -167,6 +167,14 @@ final class SettingsMenu {
         list.add(new Setting("Audio", "Sound", OFF_ON,
                 () -> GameBridge.soundEnabled() ? 1 : 0, v -> GameBridge.setSoundEnabled(v == 1),
                 "Music and sound effects."));
+        Setting export = new Setting("Game", "Export save", null, null, v -> SaveFiles.export(),
+                "Writes your progress to a file you can keep or move to another device.");
+        export.shown = () -> SaveFiles.exportNote;
+        list.add(export);
+        Setting load = new Setting("Game", "Import save", null, null, v -> SaveFiles.choose(),
+                "Replaces your progress with an exported file.");
+        load.shown = () -> SaveFiles.importNote;
+        list.add(load.needs(() -> !GameBridge.canContinue(), "Saves can only be imported before a game is started."));
         list.add(new Setting("Game", MenuOverlay.textOr(18, "Reset Game"), null, null, v -> GameBridge.openMenu(9),
                 "Deletes your saved progress."));
         Setting remove = new Setting("Game", "Remove game file", null, null, v -> {
@@ -196,6 +204,8 @@ final class SettingsMenu {
         GameInput.stopCapture();
         PackMenu.close();
         removeArmed = false;
+        SaveFiles.exportNote = "";
+        SaveFiles.importNote = "";
         selected = 0;
         scrollY = 0;
     }
