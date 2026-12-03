@@ -1,6 +1,7 @@
 package darkestfear.android;
 
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.util.Log;
 
@@ -13,6 +14,7 @@ import dalvik.system.DexClassLoader;
 
 import darkestfear.DarkestFearGame;
 import darkestfear.GameFiles;
+import darkestfear.menu.GameControls;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -35,6 +37,7 @@ public class AndroidLauncher extends AndroidApplication implements GameFiles {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Manager.setPlayerFactory((stream, packExtension) -> new AndroidPlayer(stream));
+        GameControls.showFps = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         if (!new File(getFilesDir(), DarkestFearGame.JAR).exists()) {
             new File(getCodeCacheDir(), DEXED).delete();
         }

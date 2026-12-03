@@ -10,6 +10,8 @@ import javax.microedition.lcdui.Graphics;
 
 public final class GameControls {
 
+    public static boolean showFps;
+
     private static final int MAX_POINTERS = 10;
     private static final int NONE = 0, LEVEL = 1, CUTSCENE = 2;
     private static final float DEAD_ZONE = 0.035f;
@@ -222,11 +224,14 @@ public final class GameControls {
                     g.setColor(COLOR_IDLE);
                     g.drawString("Skip", Math.round(rightX()), Math.round(controlsY()), Graphics.HCENTER | Graphics.VCENTER);
                 }
-                bf.getData().setScale(scale * 0.6f);
-                g.setColor(MenuTheme.COLOR_TEXT);
-                g.drawString(Gdx.graphics.getFramesPerSecond() + " FPS", (int) (u * 0.04f) + Gdx.graphics.getSafeInsetLeft(),
-                        Graphics.wide() ? Gdx.graphics.getHeight() - (int) (u * 0.04f) : (int) (u * 0.09f),
-                        Graphics.LEFT | Graphics.VCENTER);
+                if (showFps) {
+                    bf.getData().setScale(scale * 0.6f);
+                    g.setColor(MenuTheme.COLOR_TEXT);
+                    g.drawString(Gdx.graphics.getFramesPerSecond() + " FPS",
+                            (int) (u * 0.04f) + Gdx.graphics.getSafeInsetLeft(),
+                            Graphics.wide() ? Gdx.graphics.getHeight() - (int) (u * 0.04f) : (int) (u * 0.09f),
+                            Graphics.LEFT | Graphics.VCENTER);
+                }
             } finally {
                 bf.getData().setScale(oldX, oldY);
                 Graphics.endHud();
