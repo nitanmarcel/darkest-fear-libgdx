@@ -10,6 +10,7 @@ import com.badlogic.gdx.input.GestureDetector;
 import com.badlogic.gdx.utils.ScreenUtils;
 
 import darkestfear.debug.Debug;
+import darkestfear.converter.IpaConverter;
 import darkestfear.menu.GameJar;
 import darkestfear.menu.SaveFiles;
 import darkestfear.menu.SetupScreen;
@@ -120,10 +121,32 @@ public class DarkestFearGame extends ApplicationAdapter {
         }
     }
 
+    private void addPack(File chosen) {
+        File converted = null;
+        if (IpaConverter.isIpa(chosen)) {
+            try {
+                converted = File.createTempFile("pack", ".zip");
+                new IpaConverter().convert(chosen, converted);
+            } catch (IOException | RuntimeException e) {
+                Gdx.app.error("DarkestFear", "converting " + chosen + " failed", e);
+                if (converted != null) {
+                    converted.delete();
+                }
+                converted = null;
+            }
+        }
+        File pack = converted != null ? converted : chosen, temporary = converted;
+        Gdx.app.postRunnable(() -> {
+            javax.microedition.lcdui.ResourcePack.install(pack);
+            if (temporary != null) {
+                temporary.delete();
+            }
+        });
+    }
+
     private void start(ClassLoader loader) {
         GameJar.use(loader, new File(files.dir(), JAR));
-        GameJar.packChooser = () -> files.choose("zip",
-                chosen -> Gdx.app.postRunnable(() -> javax.microedition.lcdui.ResourcePack.install(chosen)));
+        GameJar.packChooser = () -> files.choose("zip", this::addPack);
         SaveFiles.writer = (name, data) -> files.write(name, data, ok -> Gdx.app.postRunnable(() -> SaveFiles.exported(ok)));
         SaveFiles.chooser = () -> files.choose(SaveFiles.EXTENSION,
                 chosen -> Gdx.app.postRunnable(() -> SaveFiles.imported(chosen)));

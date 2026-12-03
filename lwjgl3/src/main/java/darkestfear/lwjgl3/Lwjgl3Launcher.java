@@ -25,6 +25,8 @@ import java.nio.file.Files;
 import javax.microedition.media.Manager;
 
 public class Lwjgl3Launcher implements GameFiles {
+    private static final String PACK = "zip", IPA = "ipa";
+
     public static void main(String[] args) {
         Manager.setPlayerFactory((stream, packExtension) -> packExtension == null ? new PlayerCompat(stream)
                 : new PackPlayer(stream.readAllBytes(), packExtension));
@@ -69,11 +71,17 @@ public class Lwjgl3Launcher implements GameFiles {
     @Override
     public void choose(String extension, Chosen chosen) {
         new Thread(() -> {
+            boolean pack = PACK.equals(extension);
             String path;
             try (MemoryStack stack = MemoryStack.stackPush()) {
-                PointerBuffer filter = stack.mallocPointer(1);
-                filter.put(stack.UTF8("*." + extension)).flip();
-                path = TinyFileDialogs.tinyfd_openFileDialog("Choose a file", "", filter, "*." + extension, false);
+                PointerBuffer filter = stack.mallocPointer(pack ? 2 : 1);
+                filter.put(stack.UTF8("*." + extension));
+                if (pack) {
+                    filter.put(stack.UTF8("*." + IPA));
+                }
+                filter.flip();
+                path = TinyFileDialogs.tinyfd_openFileDialog("Choose a file", "", filter,
+                        pack ? "*." + extension + " *." + IPA : "*." + extension, false);
             }
             if (path != null) {
                 chosen.file(new File(path));

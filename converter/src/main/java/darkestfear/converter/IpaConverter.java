@@ -1,10 +1,10 @@
 package darkestfear.converter;
 
-import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,15 +12,19 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.CRC32;
+import java.util.zip.DataFormatException;
+import java.util.zip.DeflaterOutputStream;
+import java.util.zip.Inflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
-import javax.imageio.ImageIO;
 
 public final class IpaConverter {
 
@@ -31,7 +35,7 @@ public final class IpaConverter {
 
     private final Map<String, Map<String, Sprite>> atlases = new LinkedHashMap<>();
 
-    private IpaConverter() {
+    public IpaConverter() {
     }
 
     public static void main(String[] args) {
@@ -41,13 +45,14 @@ public final class IpaConverter {
         }
         try {
             new IpaConverter().convert(new File(args[0]), new File(args[1]));
+            System.out.println("Wrote " + args[1]);
         } catch (IOException e) {
             System.err.println(e.getMessage());
             System.exit(1);
         }
     }
 
-    private void convert(File ipa, File pack) throws IOException {
+    public void convert(File ipa, File pack) throws IOException {
         if (!ipa.isFile()) {
             throw new IOException(ipa + " doesn't exist.");
         }
@@ -109,7 +114,6 @@ public final class IpaConverter {
             }
         }
         Files.move(part.toPath(), pack.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        System.out.println("Wrote " + pack);
     }
 
     private static int[] samples(byte[] wav) {
@@ -152,27 +156,131 @@ public final class IpaConverter {
         return out;
     }
 
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+
     private static byte[] straightAlpha(byte[] png, String atlas) throws IOException {
-        BufferedImage source = ImageIO.read(new ByteArrayInputStream(png));
-        if (source == null) {
-            throw new IOException(atlas + ".png in the IPA can't be read as an image.");
+        IOException unreadable = new IOException(atlas + ".png in the IPA can't be read as an image.");
+        if (png.length < 33 || !Arrays.equals(Arrays.copyOf(png, PNG.length), PNG)) {
+            throw unreadable;
         }
-        BufferedImage image = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < image.getHeight(); y++) {
-            for (int x = 0; x < image.getWidth(); x++) {
-                int c = source.getRGB(x, y), alpha = c >>> 24;
-                if (alpha > 0 && alpha < 255) {
-                    int r = Math.min(255, ((c >> 16 & 255) * 255 + alpha / 2) / alpha);
-                    int g = Math.min(255, ((c >> 8 & 255) * 255 + alpha / 2) / alpha);
-                    int b = Math.min(255, ((c & 255) * 255 + alpha / 2) / alpha);
-                    c = alpha << 24 | r << 16 | g << 8 | b;
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(png, PNG.length, png.length - PNG.length));
+        ByteArrayOutputStream packed = new ByteArrayOutputStream();
+        int width = 0, height = 0;
+        while (in.available() >= 12) {
+            int length = in.readInt();
+            byte[] type = new byte[4], data = new byte[length];
+            in.readFully(type);
+            in.readFully(data);
+            in.readInt();
+            String name = new String(type, StandardCharsets.US_ASCII);
+            if (name.equals("IHDR")) {
+                DataInputStream header = new DataInputStream(new ByteArrayInputStream(data));
+                width = header.readInt();
+                height = header.readInt();
+                if (header.readByte() != 8 || header.readByte() != 6 || header.readByte() != 0 || header.readByte() != 0
+                        || header.readByte() != 0) {
+                    throw unreadable;
                 }
-                image.setRGB(x, y, c);
+            } else if (name.equals("IDAT")) {
+                packed.write(data);
+            }
+        }
+        int row = width * 4;
+        byte[] raw = new byte[height * (row + 1)];
+        Inflater inflater = new Inflater();
+        inflater.setInput(packed.toByteArray());
+        try {
+            for (int got = 0; got < raw.length; ) {
+                int n = inflater.inflate(raw, got, raw.length - got);
+                if (n == 0) {
+                    throw unreadable;
+                }
+                got += n;
+            }
+        } catch (DataFormatException e) {
+            throw unreadable;
+        } finally {
+            inflater.end();
+        }
+        byte[] pixels = new byte[height * row];
+        for (int y = 0; y < height; y++) {
+            int filter = raw[y * (row + 1)], from = y * (row + 1) + 1, to = y * row;
+            for (int x = 0; x < row; x++) {
+                int left = x >= 4 ? pixels[to + x - 4] & 255 : 0;
+                int up = y > 0 ? pixels[to + x - row] & 255 : 0;
+                int corner = x >= 4 && y > 0 ? pixels[to + x - row - 4] & 255 : 0;
+                int predicted;
+                if (filter == 0) {
+                    predicted = 0;
+                } else if (filter == 1) {
+                    predicted = left;
+                } else if (filter == 2) {
+                    predicted = up;
+                } else if (filter == 3) {
+                    predicted = (left + up) / 2;
+                } else if (filter == 4) {
+                    int p = left + up - corner, a = Math.abs(p - left), b = Math.abs(p - up), c = Math.abs(p - corner);
+                    predicted = a <= b && a <= c ? left : b <= c ? up : corner;
+                } else {
+                    throw unreadable;
+                }
+                pixels[to + x] = (byte) (raw[from + x] + predicted);
+            }
+        }
+        for (int at = 0; at < pixels.length; at += 4) {
+            int alpha = pixels[at + 3] & 255;
+            if (alpha > 0 && alpha < 255) {
+                for (int k = 0; k < 3; k++) {
+                    pixels[at + k] = (byte) Math.min(255, ((pixels[at + k] & 255) * 255 + alpha / 2) / alpha);
+                }
+            }
+        }
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        try (DeflaterOutputStream deflate = new DeflaterOutputStream(body)) {
+            for (int y = 0; y < height; y++) {
+                deflate.write(0);
+                deflate.write(pixels, y * row, row);
             }
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ImageIO.write(image, "png", out);
+        out.write(PNG);
+        ByteArrayOutputStream header = new ByteArrayOutputStream();
+        DataOutputStream fields = new DataOutputStream(header);
+        fields.writeInt(width);
+        fields.writeInt(height);
+        fields.write(new byte[] {8, 6, 0, 0, 0});
+        chunk(out, "IHDR", header.toByteArray());
+        chunk(out, "IDAT", body.toByteArray());
+        chunk(out, "IEND", new byte[0]);
         return out.toByteArray();
+    }
+
+    private static void chunk(ByteArrayOutputStream out, String type, byte[] data) throws IOException {
+        byte[] name = type.getBytes(StandardCharsets.US_ASCII);
+        CRC32 crc = new CRC32();
+        crc.update(name);
+        crc.update(data);
+        DataOutputStream stream = new DataOutputStream(out);
+        stream.writeInt(data.length);
+        stream.write(name);
+        stream.write(data);
+        stream.writeInt((int) crc.getValue());
+    }
+
+    public static boolean isIpa(File file) {
+        try (ZipFile zip = new ZipFile(file)) {
+            if (zip.getEntry("pack.json") != null) {
+                return false;
+            }
+            for (ZipEntry e : Collections.list(zip.entries())) {
+                if (e.getName().startsWith("Payload/")) {
+                    return true;
+                }
+            }
+        } catch (IOException e) {
+            return false;
+        }
+        return false;
     }
 
     private static byte[] read(ZipFile zip, String name) throws IOException {
@@ -181,7 +289,12 @@ public final class IpaConverter {
             throw new IOException("This isn't the Darkest Fear IPA: it has no " + name.substring(name.lastIndexOf('/') + 1) + ".");
         }
         try (InputStream in = zip.getInputStream(entry)) {
-            return in.readAllBytes();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            for (int n = in.read(buffer); n != -1; n = in.read(buffer)) {
+                out.write(buffer, 0, n);
+            }
+            return out.toByteArray();
         }
     }
 

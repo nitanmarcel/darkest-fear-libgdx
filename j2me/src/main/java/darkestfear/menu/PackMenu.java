@@ -70,7 +70,7 @@ final class PackMenu {
                     : "Choose it to turn it on or off. The arrows move it; higher packs win.";
         }
         if (selected == packs) {
-            return "Adds a resource pack file to the list.";
+            return "Adds a resource pack file to the list. The iPhone game's .ipa file works too.";
         }
         return focused < 0 || focused >= packs ? "Choose a pack in the list first."
                 : "Deletes " + ResourcePack.name(focused) + " from this device.";

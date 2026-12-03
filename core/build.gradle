@@ -4,4 +4,5 @@ dependencies {
 
     // Stubs must be on the runtime classpath too, else NoClassDefFoundError.
     implementation project(':j2me')
+    implementation project(':converter')
 }
