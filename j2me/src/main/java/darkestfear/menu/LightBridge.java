@@ -29,6 +29,8 @@ public final class LightBridge {
     private static Field fCharCol;
     private static Field fCharRow;
     private static Field fCharH;
+    private static Field fCharFromRow, fCharProgress, fCharDuration, fCharFrame, fCharMode;
+    private static Field fPlayerFrames, fEnemyFrames, fLevelCols, fLevelRows;
     private static Field fCreature;
     private static Field fBoss;
     private static Field fFootprints;
@@ -898,6 +900,15 @@ public final class LightBridge {
             fCharCol = declaredField(saCls, "f", byte.class);
             fCharRow = declaredField(saCls, "g", byte.class);
             fCharH = declaredField(saCls, "h", byte.class);
+            fCharFromRow = declaredField(saCls, "i", byte.class);
+            fCharProgress = declaredField(saCls, "e", int.class);
+            fCharDuration = declaredField(saCls, "b", int.class);
+            fCharFrame = declaredField(saCls, "c", byte.class);
+            fCharMode = declaredField(saCls, "a", byte.class);
+            fPlayerFrames = fieldOrNull("a", int[][].class);
+            fEnemyFrames = fieldOrNull("b", int[][].class);
+            fLevelCols = fieldOrNull("b", byte.class);
+            fLevelRows = fieldOrNull("c", byte.class);
             for (Field f : levelCls.getDeclaredFields()) {
                 if (f.getType() != saCls) {
                     continue;
@@ -925,6 +936,54 @@ public final class LightBridge {
 
     public static byte[][] triggerTable() {
         return objectTable(fTriggers);
+    }
+
+    public static int[] actorMotion(int which) {
+        Field f = which == 0 ? fPlayer : which == 1 ? fEnemy : which == 2 ? fCreature : which == 3 ? fBoss : null;
+        if (!available() || f == null || fCharX == null || fCharY == null || fCharFacing == null || fCharH == null
+                || fCharFromRow == null || fCharProgress == null || fCharDuration == null || fCharFrame == null
+                || fCharMode == null) {
+            return null;
+        }
+        Object level = currentLevel();
+        try {
+            Object p = level == null ? null : f.get(level);
+            if (p == null) {
+                return null;
+            }
+            return new int[] {fCharX.getInt(p), fCharY.getInt(p), fCharFacing.getByte(p), fCharProgress.getInt(p),
+                    fCharDuration.getInt(p), fCharH.getByte(p), fCharFromRow.getByte(p), fCharFrame.getByte(p),
+                    fCharMode.getByte(p)};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static int[] camera() {
+        if (!available() || fCamera == null || fLevelCols == null || fLevelRows == null || fPlayH == null) {
+            return null;
+        }
+        Object level = currentLevel();
+        try {
+            int[] cam = level == null ? null : (int[]) fCamera.get(level);
+            if (cam == null || cam.length < 2) {
+                return null;
+            }
+            int halfW = javax.microedition.lcdui.Graphics.VIRTUAL_WIDTH >> 1, halfH = fPlayH.getInt(null) >> 1;
+            return new int[] {cam[0], cam[1], halfW - 6, (fLevelCols.getByte(level) - 1) * 16 - halfW + 6,
+                    halfH - 14, fLevelRows.getByte(level) * 16 - halfH - 10};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static int[][] actorFrames(int which) {
+        Field f = which == 0 ? fPlayerFrames : which == 1 ? fEnemyFrames : null;
+        try {
+            return f == null ? null : (int[][]) f.get(null);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     public static int hurtTimer() {

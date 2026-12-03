@@ -481,8 +481,8 @@ final class LightEngine {
             float lx = e[1][i] * TILE + ox, ly = e[0][i] * TILE + oy;
             if (i == held && player != null) {
                 int facing = player[2];
-                lx = player[0] + ox;
-                ly = player[1] + oy;
+                lx = player[0] + ox + Animations.lightX();
+                ly = player[1] + oy + Animations.lightY();
                 if (type == LANTERN) {
                     lx += facing == 1 ? 2.5f : facing == 2 ? -0.5f : facing == 3 ? -4.5f : 0f;
                     ly += facing == 1 || facing == 3 ? -1.9f : facing == 2 ? -2.9f : 0f;

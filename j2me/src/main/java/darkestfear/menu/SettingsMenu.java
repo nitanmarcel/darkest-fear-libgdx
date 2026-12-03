@@ -114,6 +114,9 @@ final class SettingsMenu {
         list.add(new Setting("Graphics", "Upscale", OFF_ON,
                 () -> Graphics.isUpscaleEnabled() ? 1 : 0, v -> Graphics.setUpscaleEnabled(v == 1),
                 "Rounds the corners of sprites, walls and furniture. Off shows the original pixels."));
+        list.add(new Setting("Graphics", "Smooth animations", OFF_ON,
+                () -> Graphics.isSmoothEnabled() ? 1 : 0, v -> Graphics.setSmoothEnabled(v == 1),
+                "Characters move and walk smoothly. Off is the game as it shipped."));
         list.add(new Setting("Graphics", "Cues", OFF_ON,
                 () -> Graphics.isCuesEnabled() ? 1 : 0, v -> Graphics.setCuesEnabled(v == 1),
                 "Marks doors, closets and unlit lamps, and warns you when the dark is about to hurt.")

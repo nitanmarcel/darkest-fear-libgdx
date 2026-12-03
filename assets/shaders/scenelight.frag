@@ -17,6 +17,7 @@ uniform vec2 u_view;
 uniform vec2 u_screen;
 uniform vec2 u_scroll;
 uniform vec2 u_lightShift;
+uniform vec2 u_slide;
 uniform vec2 u_mapTiles;
 uniform vec3 u_ambient;
 uniform vec3 u_bounceGain;
@@ -54,11 +55,12 @@ vec3 lampLight(vec3 lamp) {
 
 void main() {
     vec4 col = v_color * texture2D(u_texture, v_texCoords);
-    vec2 sp = vec2(gl_FragCoord.x, u_view.x - gl_FragCoord.y) / u_view.y;
+    vec2 at = vec2(gl_FragCoord.x, u_view.x - gl_FragCoord.y) / u_view.y;
+    vec2 sp = at + u_slide;
     vec2 uv = (sp + u_lightShift) / u_screen;
     vec2 mp = sp + u_scroll;
     vec3 L = 2.0 * texture2D(u_light, uv).rgb + texture2D(u_bounce, uv).rgb * u_bounceGain;
-    L = lampLight(L) * edgeLight(sp);
+    L = lampLight(L) * edgeLight(at);
 
     L *= 1.0 - 0.6 * texture2D(u_furniture, mp / (u_mapTiles * 16.0)).r;
     col.rgb = shade(col.rgb, L);

@@ -7,6 +7,7 @@ import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.glutils.FrameBuffer;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
+import com.badlogic.gdx.utils.NumberUtils;
 
 import darkestfear.menu.LightBridge;
 
@@ -79,6 +80,10 @@ final class SceneCompositor {
     private static float dangerAmount, dangerProgress, dangerPhase, dangerPulse;
     private static int playerX = Integer.MIN_VALUE, playerY;
     private static int creatureCol = -1, creatureRow;
+    private static final long DOOR_FADE = 150;
+    private static byte[][] doorGrid;
+    private static byte[][] doorCodes;
+    private static final java.util.List<long[]> doorFades = new java.util.ArrayList<>();
     private static Texture vignette;
     private static float cueTime;
     private static float dimBody;
@@ -248,6 +253,7 @@ final class SceneCompositor {
         }
         frame = s;
         updateDanger(s);
+        trackDoors(s);
         setBand(OBJECTS);
         Graphics.batch.flush();
         int sc = Graphics.RENDER_SCALE;
@@ -348,16 +354,12 @@ final class SceneCompositor {
                 if (x + a[2] <= 0 || x >= Graphics.VIRTUAL_WIDTH || y + a[3] <= 0 || y >= Graphics.playAreaH) {
                     continue;
                 }
-                if (perSprite && isSideDoor(code)) {
-                    int py = r * Graphics.TILE + oy;
-                    int west = a[4];
-                    Graphics.batch.setPackedColor(pack((c - 1) * Graphics.TILE + ox, py, CLS_PROP, ALONG_Y));
-                    drawTile((Image) img, x, y, west, a[3], a[0], a[1], west, a[3]);
-                    Graphics.batch.setPackedColor(pack((c + 1) * Graphics.TILE + ox, py, CLS_PROP, ALONG_Y));
-                    drawTile((Image) img, x + west, y, a[2] - west, a[3],
-                            a[0] + west, a[1], a[2] - west, a[3]);
-                    cue(s, sid, x, y, r, c);
-                    flushCues();
+                if (isFrontDoor(code) || isSideDoor(code)) {
+                    drawDoor(s, r, c, code, doorAlpha(r, c, true), perSprite);
+                    if (perSprite) {
+                        cue(s, sid, x, y, r, c);
+                        flushCues();
+                    }
                     continue;
                 }
                 if (perSprite && isWallPiece(code) && r + 1 < s.rows && isSideDoor(s.grid[r + 1][c])) {
@@ -392,7 +394,78 @@ final class SceneCompositor {
                 }
             }
         }
+        for (long[] fade : doorFades) {
+            if (fade[4] == 0) {
+                drawDoor(s, (int) fade[0], (int) fade[1], (int) fade[2], doorAlpha((int) fade[0], (int) fade[1], false),
+                        perSprite);
+            }
+        }
         Graphics.batch.setPackedColor(WHITE);
+    }
+
+    private static void trackDoors(LightBridge.LightState s) {
+        long now = System.currentTimeMillis();
+        doorFades.removeIf(fade -> now - fade[3] >= DOOR_FADE);
+        if (doorGrid != s.grid || !Graphics.smoothEnabled) {
+            doorFades.clear();
+            doorGrid = Graphics.smoothEnabled ? s.grid : null;
+            doorCodes = null;
+        }
+        if (doorGrid == null) {
+            return;
+        }
+        boolean first = doorCodes == null;
+        if (first) {
+            doorCodes = new byte[s.rows][s.cols];
+        }
+        for (int r = 0; r < s.rows; r++) {
+            for (int c = 0; c < s.cols; c++) {
+                byte was = doorCodes[r][c], is = s.grid[r][c];
+                boolean wasDoor = isFrontDoor(was) || isSideDoor(was), isDoor = isFrontDoor(is) || isSideDoor(is);
+                if (!first && wasDoor != isDoor) {
+                    long[] fade = {r, c, isDoor ? is : was, now, isDoor ? 1 : 0};
+                    doorFades.removeIf(old -> old[0] == fade[0] && old[1] == fade[1]);
+                    doorFades.add(fade);
+                }
+                doorCodes[r][c] = is;
+            }
+        }
+    }
+
+    private static int doorAlpha(int r, int c, boolean appearing) {
+        for (long[] fade : doorFades) {
+            if (fade[0] == r && fade[1] == c && (fade[4] == 1) == appearing) {
+                float done = Math.min(1f, (System.currentTimeMillis() - fade[3]) / (float) DOOR_FADE);
+                return Math.round(255 * (appearing ? done : 1f - done));
+            }
+        }
+        return appearing ? 255 : 0;
+    }
+
+    private static float faded(float bits, int alpha) {
+        return alpha >= 255 ? bits
+                : NumberUtils.intToFloatColor((NumberUtils.floatToIntColor(bits) & 0xffffff) | (alpha << 24));
+    }
+
+    private static void drawDoor(LightBridge.LightState s, int r, int c, int code, int alpha, boolean perSprite) {
+        short[] a = LightBridge.spriteAttr(tileSid[-code]);
+        Object img = LightBridge.spriteImage(tileSid[-code]);
+        if (a == null || !(img instanceof Image)) {
+            return;
+        }
+        int ox = Graphics.VIRTUAL_WIDTH / 2 - s.camX, oy = Graphics.playAreaH / 2 - s.camY;
+        int x = c * Graphics.TILE + ox - a[4], y = r * Graphics.TILE + oy - a[5];
+        if (perSprite && isSideDoor(code)) {
+            int py = r * Graphics.TILE + oy;
+            int west = a[4];
+            Graphics.batch.setPackedColor(faded(pack((c - 1) * Graphics.TILE + ox, py, CLS_PROP, ALONG_Y), alpha));
+            drawTile((Image) img, x, y, west, a[3], a[0], a[1], west, a[3]);
+            Graphics.batch.setPackedColor(faded(pack((c + 1) * Graphics.TILE + ox, py, CLS_PROP, ALONG_Y), alpha));
+            drawTile((Image) img, x + west, y, a[2] - west, a[3], a[0] + west, a[1], a[2] - west, a[3]);
+            return;
+        }
+        Graphics.batch.setPackedColor(faded(perSprite ? tileBits(s, r, c, code) : WHITE, alpha));
+        drawTile((Image) img, x, y, a[2], a[3], a[0], a[1], a[2], a[3]);
     }
 
     private static void drawTile(Image img, int x, int y, int w, int h, int sx, int sy, int sw, int sh) {
@@ -461,6 +534,26 @@ final class SceneCompositor {
             }
             Graphics.batch.setPackedColor(pack(px, py, cls, FLAT));
         }
+    }
+
+    static void drawGhost(Image img, short[] a, float x, float y, int alpha) {
+        if (!active) {
+            return;
+        }
+        setBand(ACTORS);
+        Graphics.batch.flush();
+        int sc = Graphics.RENDER_SCALE;
+        Gdx.gl.glEnable(GL20.GL_SCISSOR_TEST);
+        Gdx.gl.glScissor(0, Graphics.FBO_H - Graphics.playAreaH * sc, Graphics.FBO_W, Graphics.playAreaH * sc);
+        Graphics.batch.setPackedColor(faded(Graphics.objectLightShader == null ? WHITE
+                : pack(Math.round(x) + a[4], Math.round(y) + a[5], CLS_ACTOR, FLAT), alpha));
+        useShape(img);
+        Texture upscaled = Graphics.upscaledSheet(img);
+        int up = upscaled == null ? 1 : SpriteUpscaler.SCALE;
+        Graphics.batch.draw(upscaled == null ? img.texture() : upscaled, x, y, a[2], a[3], a[0] * up, a[1] * up,
+                a[2] * up, a[3] * up, false, true);
+        Graphics.batch.flush();
+        Graphics.batch.setPackedColor(WHITE);
     }
 
     private static void cue(LightBridge.LightState s, int sid, int x, int y, int row, int col) {
@@ -632,7 +725,7 @@ final class SceneCompositor {
         Graphics.batch.end();
     }
 
-    private static boolean isHitMark(int id) {
+    static boolean isHitMark(int id) {
         return id == 84 || id == 85 || id == 88;
     }
 
@@ -681,7 +774,10 @@ final class SceneCompositor {
     }
 
     private static float tileBits(LightBridge.LightState s, int r, int c) {
-        int code = s.grid[r][c];
+        return tileBits(s, r, c, s.grid[r][c]);
+    }
+
+    private static float tileBits(LightBridge.LightState s, int r, int c, int code) {
         int cls = CLS_PROP;
         boolean found;
         if (isWallPiece(code)) {
@@ -764,6 +860,8 @@ final class SceneCompositor {
         Graphics.batch.setProjectionMatrix(Graphics.gameCam.combined);
         Graphics.batch.setColor(Color.WHITE);
         Graphics.batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        float slideX = frame == null ? 0f : Animations.slideX(), slideY = frame == null ? 0f : Animations.slideY();
+        int play = Math.min(Graphics.playAreaH, Graphics.VIRTUAL_HEIGHT);
         for (int i = 0; i < BAND_COUNT; i++) {
             if (i == FX && !debug && dangerAmount > 0f && frame != null) {
                 drawVignette();
@@ -787,6 +885,7 @@ final class SceneCompositor {
                 floorShader.setUniformf("u_view", Graphics.FBO_H, Graphics.RENDER_SCALE);
                 floorShader.setUniformf("u_screen", Graphics.VIRTUAL_WIDTH, Graphics.VIRTUAL_HEIGHT);
                 floorShader.setUniformf("u_scroll", LightEngine.scrollX(), LightEngine.scrollY());
+                floorShader.setUniformf("u_slide", slideX, slideY);
                 floorShader.setUniformf("u_lightShift", LightEngine.shiftX(), LightEngine.shiftY());
                 floorShader.setUniformf("u_mapTiles", LightEngine.mapCols(), LightEngine.mapRows());
                 floorShader.setUniformf("u_ambient", AMB_R + LightTuning.ambient, AMB_G + LightTuning.ambient,
@@ -801,8 +900,17 @@ final class SceneCompositor {
                 Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0);
             }
             Texture t = bands[i].getColorBufferTexture();
-            Graphics.batch.draw(t, 0, 0, Graphics.VIRTUAL_WIDTH, Graphics.VIRTUAL_HEIGHT,
-                    0, 0, t.getWidth(), t.getHeight(), false, false);
+            if (i == FX || (slideX == 0f && slideY == 0f)) {
+                Graphics.batch.draw(t, 0, 0, Graphics.VIRTUAL_WIDTH, Graphics.VIRTUAL_HEIGHT,
+                        0, 0, t.getWidth(), t.getHeight(), false, false);
+            } else {
+                float du = slideX / Graphics.VIRTUAL_WIDTH, dv = -slideY / Graphics.VIRTUAL_HEIGHT;
+                Graphics.batch.draw(t, 0, 0, Graphics.VIRTUAL_WIDTH, Graphics.VIRTUAL_HEIGHT, du, 1f + dv, 1f + du, dv);
+                if (slideY > 0f) {
+                    float last = 1f - (play - 0.5f / Graphics.RENDER_SCALE) / Graphics.VIRTUAL_HEIGHT;
+                    Graphics.batch.draw(t, 0, play - slideY, Graphics.VIRTUAL_WIDTH, slideY, du, last, 1f + du, last);
+                }
+            }
             Graphics.batch.end();
         }
         Graphics.batch.setShader(null);
