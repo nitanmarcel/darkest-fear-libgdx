@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.0
+
+- Resource packs: replace the game's graphics, music and sounds, and add extra sound effects and normal maps for Enhanced lighting
+- The iPhone version's .ipa can be added as a resource pack straight from the game
+- Smooth animations: characters, the camera and carried lights move smoothly, and doors and defeated monsters fade out
+- Enhanced lighting shades furniture by where the light comes from, and light changes ease in
+- Continue game on the main menu starts the last level you played
+- Progress is kept in its own file with a backup, and existing saves carry over
+- Export and import your save in Settings, to keep it or move it between devices
+- New setting to hide the HUD
+- People and monsters standing just below Thomas are drawn in front of him
+- Fixed the window being misplaced when starting in fullscreen
+- Fixed floor and lighting glitches after pausing and resuming
+- Fixed music looping and volume
+- Removed the FPS counter from the Android release
+
 ## 1.1
 
 - Fixed sounds playing over each other on desktop
