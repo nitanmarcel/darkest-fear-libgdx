@@ -52,10 +52,12 @@ public class Graphics {
     private static final String LIGHT_STORE = "df_light";
     private static final String CUES_STORE = "df_cues";
     private static final String UPSCALE_STORE = "df_upscale";
+    private static final String SMOOTH_STORE = "df_smooth";
     private static final String FULLSCREEN_STORE = "df_fullscreen";
     static boolean lightingEnabled = true;
     static boolean cuesEnabled = true;
     static boolean upscaleEnabled = true;
+    static boolean smoothEnabled = true;
 
     static boolean sceneClassifyDebug;
 
@@ -120,6 +122,7 @@ public class Graphics {
         lightingEnabled = loadFlag(LIGHT_STORE, true);
         cuesEnabled = loadFlag(CUES_STORE, true);
         upscaleEnabled = loadFlag(UPSCALE_STORE, true);
+        smoothEnabled = loadFlag(SMOOTH_STORE, true);
         expandedView = loadFlag(VIEW_STORE, true);
         boolean phone = Gdx.app.getType() == com.badlogic.gdx.Application.ApplicationType.Android;
         zoom = loadFlag(ZOOM_CLOSER_STORE, phone) ? 2 : loadFlag(ZOOM_STORE, true) ? 1 : 0;
@@ -374,6 +377,7 @@ public class Graphics {
 
     void end() {
         if (target != null) return;
+        Animations.ghosts();
         gameTargetActive = false;
         SceneCompositor.end();
         SceneCompositor.composite(gameFbo);
@@ -424,6 +428,15 @@ public class Graphics {
     public static void setUpscaleEnabled(boolean enabled) {
         upscaleEnabled = enabled;
         saveFlag(UPSCALE_STORE, enabled);
+    }
+
+    public static boolean isSmoothEnabled() {
+        return smoothEnabled;
+    }
+
+    public static void setSmoothEnabled(boolean enabled) {
+        smoothEnabled = enabled;
+        saveFlag(SMOOTH_STORE, enabled);
     }
 
     public static boolean isFullscreenSaved() {
@@ -622,17 +635,30 @@ public class Graphics {
                 batch.draw(img.texture(), x, y, iw, ih, 0, 0, iw, ih, false, true);
             }
         } else {
+            float dx = 0f, dy = 0f;
             if (flatFrame || clipY >= playAreaH) {
                 SceneCompositor.setBand(SceneCompositor.FX);
+            } else if (Animations.place(img, x, y, clipX, clipY, clipW, clipH)) {
+                x = Animations.x;
+                y = Animations.y;
+                dx = Animations.dx;
+                dy = Animations.dy;
+                int s = RENDER_SCALE;
+                batch.flush();
+                Gdx.gl.glScissor(Math.round((Animations.clipX + dx) * s),
+                        FBO_H - Math.round((Animations.clipY + dy + Animations.clipH) * s), Animations.clipW * s,
+                        Animations.clipH * s);
+                SceneCompositor.routeSprite(img, x, y, Animations.clipX - x, Animations.clipY - y, Animations.clipW,
+                        Animations.clipH);
             } else {
                 SceneCompositor.routeSprite(img, x, y, clipX - x, clipY - y, clipW, clipH);
             }
             SceneCompositor.useShape(img);
             Texture upscaled = upscaledSheet(img);
             if (upscaled != null) {
-                batch.draw(upscaled, x, y, iw, ih, 0, 0, upscaled.getWidth(), upscaled.getHeight(), false, true);
+                batch.draw(upscaled, x + dx, y + dy, iw, ih, 0, 0, upscaled.getWidth(), upscaled.getHeight(), false, true);
             } else {
-                batch.draw(img.texture(), x, y, iw, ih, 0, 0, iw, ih, false, true);
+                batch.draw(img.texture(), x + dx, y + dy, iw, ih, 0, 0, iw, ih, false, true);
             }
             SceneCompositor.flushCues();
             batch.setColor(Color.WHITE);
