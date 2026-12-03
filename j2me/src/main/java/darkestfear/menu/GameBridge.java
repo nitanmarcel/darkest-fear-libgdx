@@ -35,6 +35,9 @@ public final class GameBridge {
     private static Field fMenuId;
     private static Field fCanContinue;
     private static Field fSave;
+    private static final String LAST_STORE = "df_last";
+    private static final int LEVELS = 15, START_LEVEL = 27;
+    private static int lastLevel = -2;
     private static Field fSoundEnabled;
 
     private static Field fMenuItems;
@@ -346,6 +349,56 @@ public final class GameBridge {
             return (byte[]) fSave.get(null);
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    static void playing(int level) {
+        if (level < 0 || level == lastLevel()) {
+            return;
+        }
+        lastLevel = level;
+        try {
+            javax.microedition.rms.RecordStore.openRecordStore(LAST_STORE, true).setRecord(1, new byte[] {(byte) level}, 0, 1);
+        } catch (Exception e) {
+        }
+    }
+
+    private static int lastLevel() {
+        if (lastLevel == -2) {
+            lastLevel = -1;
+            try {
+                byte[] record = javax.microedition.rms.RecordStore.openRecordStore(LAST_STORE, false).getRecord(1);
+                if (record != null && record.length > 0) {
+                    lastLevel = record[0];
+                }
+            } catch (Exception e) {
+            }
+        }
+        return lastLevel;
+    }
+
+    static int resumeLevel() {
+        byte[] save = save();
+        if (save == null || save.length < LEVELS) {
+            return -1;
+        }
+        int last = lastLevel();
+        if (last >= 0 && last < LEVELS && save[last] >= 0) {
+            return last;
+        }
+        int furthest = 0;
+        for (int i = 1; i < LEVELS; i++) {
+            if (save[i] >= 0) {
+                furthest = i;
+            }
+        }
+        return furthest > 0 || save[0] > 0 ? furthest : -1;
+    }
+
+    static void resume() {
+        int level = resumeLevel();
+        if (level >= 0) {
+            enqueueEvent(START_LEVEL + level);
         }
     }
 

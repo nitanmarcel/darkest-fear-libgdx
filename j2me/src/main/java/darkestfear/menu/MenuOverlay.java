@@ -682,7 +682,11 @@ public final class MenuOverlay {
         }
         switch (actions[index]) {
             case ACT_CONTINUE:
-                GameBridge.enqueueEvent(52);
+                if (GameBridge.canContinue()) {
+                    GameBridge.enqueueEvent(52);
+                } else {
+                    GameBridge.resume();
+                }
                 break;
             case ACT_NEW_GAME:
                 GameBridge.openMenu(1);
@@ -721,7 +725,7 @@ public final class MenuOverlay {
         List<String> ls = new ArrayList<>();
         List<Integer> as = new ArrayList<>();
 
-        if (GameBridge.canContinue()) {
+        if (GameBridge.canContinue() || GameBridge.resumeLevel() >= 0) {
             add(ls, as, textOr(3, "Continue"), ACT_CONTINUE);
         }
         add(ls, as, textOr(2, "New Game"), ACT_NEW_GAME);

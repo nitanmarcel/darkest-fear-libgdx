@@ -29,6 +29,7 @@ public final class GameHud {
 
     public static void renderLevel(Graphics g) {
         if (GameBridge.inLevel()) {
+            GameBridge.playing(LightBridge.levelIndex());
             render(g, true);
             startHint();
         } else {
