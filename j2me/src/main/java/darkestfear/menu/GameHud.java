@@ -152,11 +152,13 @@ public final class GameHud {
         g.fillRect(0, top, W, H - top);
         g.setColor(MenuTheme.COLOR_BAR);
         g.fillRect(0, top, W, 1);
-        stats(g, v, 12, top + 5, W - 12);
         int ruleY = top + 25;
-        g.setColor(MenuTheme.COLOR_RULE);
-        g.fillRect(MenuTheme.MARGIN, ruleY, W - 2 * MenuTheme.MARGIN, 1);
-        item(g, v, 10, ruleY + 4);
+        if (Graphics.isHudEnabled()) {
+            stats(g, v, 12, top + 5, W - 12);
+            g.setColor(MenuTheme.COLOR_RULE);
+            g.fillRect(MenuTheme.MARGIN, ruleY, W - 2 * MenuTheme.MARGIN, 1);
+            item(g, v, 10, ruleY + 4);
+        }
         pauseX = W - 10 - ITEM_BOX;
         pauseY = ruleY + 4;
         if (pause) {
@@ -179,14 +181,17 @@ public final class GameHud {
         Font bold = MenuTheme.bold();
         int hearts = v[1] <= MAX_HEARTS ? v[1] * HEART_STEP : 13 + bold.stringWidth(v[0] + "/" + v[1]);
         int counts = bold.stringWidth(v[3] + "/" + v[4]) + 16 + 10 + bold.stringWidth(String.valueOf(v[2])) + 18;
-        Graphics.dim(left - BACK_PAD, CORNER - BACK_PAD, hearts + 2 * BACK_PAD, 16 + 2 * BACK_PAD, BACK_DIM);
-        Graphics.dim(statsRight - counts - BACK_PAD, CORNER - BACK_PAD, counts + 2 * BACK_PAD, 16 + 2 * BACK_PAD, BACK_DIM);
-        if (v[5] >= 0) {
-            Graphics.dim(left + ITEM_BOX, itemY, 8 + MenuTheme.plain().stringWidth(GameBridge.text(v[5])) + BACK_PAD,
-                    ITEM_BOX, BACK_DIM);
+        if (Graphics.isHudEnabled()) {
+            Graphics.dim(left - BACK_PAD, CORNER - BACK_PAD, hearts + 2 * BACK_PAD, 16 + 2 * BACK_PAD, BACK_DIM);
+            Graphics.dim(statsRight - counts - BACK_PAD, CORNER - BACK_PAD, counts + 2 * BACK_PAD, 16 + 2 * BACK_PAD,
+                    BACK_DIM);
+            if (v[5] >= 0) {
+                Graphics.dim(left + ITEM_BOX, itemY, 8 + MenuTheme.plain().stringWidth(GameBridge.text(v[5])) + BACK_PAD,
+                        ITEM_BOX, BACK_DIM);
+            }
+            stats(g, v, left, CORNER, statsRight);
+            item(g, v, left, itemY);
         }
-        stats(g, v, left, CORNER, statsRight);
-        item(g, v, left, itemY);
         if (box) {
             Graphics.wideOrigin(Graphics.sceneX() + (Graphics.sceneWidth() - W) / 2, Graphics.sceneY());
             renderPopup(g, Graphics.sceneHeight() - 8);

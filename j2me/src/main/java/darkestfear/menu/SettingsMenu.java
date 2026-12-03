@@ -135,6 +135,9 @@ final class SettingsMenu {
                 "Near and Closer make the level bigger. Far shows more of it at once.")
                 .needs(() -> Graphics.wide() && Graphics.isExpandedView(),
                         () -> Graphics.wide() ? "Needs View set to Expanded." : needsWide));
+        list.add(new Setting("Display", "HUD", OFF_ON,
+                () -> Graphics.isHudEnabled() ? 1 : 0, v -> Graphics.setHudEnabled(v == 1),
+                "Shows your health, keys, patients and the thing you carry. The pause button always stays."));
         if (MenuOverlay.isDesktop()) {
             list.add(new Setting("Display", "Fullscreen", OFF_ON,
                     () -> Gdx.graphics.isFullscreen() ? 1 : 0, v -> MenuOverlay.toggleFullscreen(),

@@ -53,11 +53,13 @@ public class Graphics {
     private static final String CUES_STORE = "df_cues";
     private static final String UPSCALE_STORE = "df_upscale";
     private static final String SMOOTH_STORE = "df_smooth";
+    private static final String HUD_STORE = "df_hud";
     private static final String FULLSCREEN_STORE = "df_fullscreen";
     static boolean lightingEnabled = true;
     static boolean cuesEnabled = true;
     static boolean upscaleEnabled = true;
     static boolean smoothEnabled = true;
+    static boolean hudEnabled = true;
 
     static boolean sceneClassifyDebug;
 
@@ -123,6 +125,7 @@ public class Graphics {
         cuesEnabled = loadFlag(CUES_STORE, true);
         upscaleEnabled = loadFlag(UPSCALE_STORE, true);
         smoothEnabled = loadFlag(SMOOTH_STORE, true);
+        hudEnabled = loadFlag(HUD_STORE, true);
         expandedView = loadFlag(VIEW_STORE, true);
         boolean phone = Gdx.app.getType() == com.badlogic.gdx.Application.ApplicationType.Android;
         zoom = loadFlag(ZOOM_CLOSER_STORE, phone) ? 2 : loadFlag(ZOOM_STORE, true) ? 1 : 0;
@@ -438,6 +441,15 @@ public class Graphics {
     public static void setSmoothEnabled(boolean enabled) {
         smoothEnabled = enabled;
         saveFlag(SMOOTH_STORE, enabled);
+    }
+
+    public static boolean isHudEnabled() {
+        return hudEnabled;
+    }
+
+    public static void setHudEnabled(boolean enabled) {
+        hudEnabled = enabled;
+        saveFlag(HUD_STORE, enabled);
     }
 
     public static boolean isFullscreenSaved() {
