@@ -2,7 +2,9 @@ package darkestfear.lwjgl3;
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
+import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Preferences;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3WindowAdapter;
+import com.badlogic.gdx.utils.Base64Coder;
 import darkestfear.DarkestFearGame;
 import darkestfear.GameFiles;
 import darkestfear.debug.Debug;
@@ -33,6 +35,10 @@ public class Lwjgl3Launcher implements GameFiles {
         Lwjgl3ApplicationConfiguration config = new Lwjgl3ApplicationConfiguration();
         config.setTitle("DarkestFear");
         config.setWindowedMode(800, 600);
+        String fullscreen = new Lwjgl3Preferences("RecordStore", ".prefs/").getString("df_fullscreen.rec1", "");
+        if (!fullscreen.isEmpty() && Base64Coder.decode(fullscreen)[0] != 0) {
+            config.setFullscreenMode(Lwjgl3ApplicationConfiguration.getDisplayMode());
+        }
         config.useVsync(true);
         config.setForegroundFPS(60);
         config.setWindowListener(new Lwjgl3WindowAdapter() {
